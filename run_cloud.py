@@ -9,12 +9,33 @@ import json
 import logging
 import os
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 from nh_client import NHClient, NHClientError, redact_sensitive
 
 KST = timezone(timedelta(hours=9))
+
+# KRX 2026 year-end closure and 2027 weekday market holidays.
+# 2026-12-31 / 2027 opening schedule: KRX year-end and New Year market notice
+# (2026-12-17): https://www.krx.co.kr/
+# 2027 public/substitute holidays are derived from the 2027 calendar and KRX
+# holiday rules (public holidays, Labor Day, and Dec 31); verify future KRX notices.
+KRX_HOLIDAYS = {
+    date(2026, 12, 25), date(2026, 12, 31),
+    date(2027, 1, 1),
+    date(2027, 2, 8), date(2027, 2, 9),
+    date(2027, 3, 1),
+    date(2027, 5, 3), date(2027, 5, 5), date(2027, 5, 13),
+    date(2027, 7, 19), date(2027, 8, 16),
+    date(2027, 9, 14), date(2027, 9, 15), date(2027, 9, 16),
+    date(2027, 10, 4), date(2027, 10, 11),
+    date(2027, 12, 27), date(2027, 12, 31),
+}
+
+
+def is_trading_day(day):
+    return day.weekday() < 5 and day not in KRX_HOLIDAYS
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("StrategyB_Cloud")
 
@@ -248,7 +269,7 @@ def reconcile_existing(state, actual_qty, actual_avg):
 
 
 def entry_cooldown_active(state, now):
-    """청산일과 그 다음 평일 세션까지 자동 재매수를 막는다 (공휴일은 별도 달력 미반영)."""
+    """청산일과 그 다음 KRX 거래 세션까지 자동 재매수를 막는다."""
     last = state.get("last_exit_date")
     if not last:
         return False
@@ -257,13 +278,13 @@ def entry_cooldown_active(state, now):
     except (ValueError, TypeError) as exc:
         raise SafetyHalt("last_exit_date 상태 불명확 — 신규 진입 금지") from exc
     next_session = exit_day + timedelta(days=1)
-    while next_session.weekday() >= 5:
+    while not is_trading_day(next_session):
         next_session += timedelta(days=1)
     return now.date() <= next_session
 
 
 def market_open(now):
-    return (now.weekday() < 5 and
+    return (is_trading_day(now.date()) and
             ((now.hour == 9 and now.minute >= 5) or (10 <= now.hour < 15) or
              (now.hour == 15 and now.minute <= 20)))
 
@@ -299,7 +320,7 @@ def place_order(client, state, side, qty, quote, target_step, before_qty, before
 def send_midday_report(hourly=False):
     now = datetime.now(KST)
     report_date = now.date().isoformat()
-    if hourly and (now.weekday() >= 5 or not 15 <= now.hour < 17):
+    if hourly and (not is_trading_day(now.date()) or not 15 <= now.hour < 17):
         return False
     phase = "provisional" if (now.hour, now.minute) < (15, 30) else "closing"
     report_key = f"{report_date}:{phase}" if hourly else report_date
@@ -462,8 +483,11 @@ def _run_strategy_core():
 def run_strategy():
     if os.getenv("HOURLY_OPERATION") == "Y":
         now = datetime.now(KST)
-        if now.weekday() >= 5 or not 9 <= now.hour < 17:
-            logger.info("장외/주말 즉시 종료 (브로커·알림 호출 없음)")
+        if not is_trading_day(now.date()):
+            logger.info("장외/주말/휴장일 즉시 종료 (브로커·알림 호출 없음)")
+            return
+        if not 9 <= now.hour < 17:
+            logger.info("장외/운영시간 외 즉시 종료 (브로커·알림 호출 없음)")
             return
         if market_open(now):
             _run_strategy_core()
