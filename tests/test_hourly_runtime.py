@@ -42,10 +42,10 @@ class HourlyRuntimeTests(unittest.TestCase):
     def test_hourly_strategy_holiday_exits_without_broker_or_telegram(self):
         for month, day in [(12, 31), (1, 1)]:
             year = 2026 if month == 12 else 2027
-            with patch.dict(os.environ, {"HOURLY_OPERATION": "Y"}), \\
-                 patch.object(bot, "datetime", self.fixed(day, 10, month=month, year=year)), \\
-                 patch.object(bot, "NHClient") as client, \\
-                 patch.object(bot, "send_telegram") as telegram, \\
+            with patch.dict(os.environ, {"HOURLY_OPERATION": "Y"}), \
+                 patch.object(bot, "datetime", self.fixed(day, 10, month=month, year=year)), \
+                 patch.object(bot, "NHClient") as client, \
+                 patch.object(bot, "send_telegram") as telegram, \
                  patch.object(bot, "_run_strategy_core") as core:
                 bot.run_strategy()
                 client.assert_not_called()
@@ -55,9 +55,9 @@ class HourlyRuntimeTests(unittest.TestCase):
     def test_hourly_midday_report_skips_holiday_without_notification(self):
         for month, day in [(12, 31), (1, 1)]:
             year = 2026 if month == 12 else 2027
-            with patch.object(bot, "datetime", self.fixed(day, 15, 12, month=month, year=year)), \\
-                 patch.object(bot, "load_state") as state, \\
-                 patch.object(bot, "send_telegram") as telegram, \\
+            with patch.object(bot, "datetime", self.fixed(day, 15, 12, month=month, year=year)), \
+                 patch.object(bot, "load_state") as state, \
+                 patch.object(bot, "send_telegram") as telegram, \
                  patch.object(bot, "NHClient") as client:
                 self.assertFalse(bot.send_midday_report(hourly=True))
                 state.assert_not_called()

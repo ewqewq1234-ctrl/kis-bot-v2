@@ -18,9 +18,11 @@ KST = timezone(timedelta(hours=9))
 
 # KRX 2026 year-end closure and 2027 weekday market holidays.
 # 2026-12-31 / 2027 opening schedule: KRX year-end and New Year market notice
-# (2026-12-17): https://www.krx.co.kr/
-# 2027 public/substitute holidays are derived from the 2027 calendar and KRX
-# holiday rules (public holidays, Labor Day, and Dec 31); verify future KRX notices.
+# (2026-12-17; https://www.krx.co.kr/).
+# 2027 public/substitute holidays: KASA 2027 calendar notice (2026-06-29;
+# https://www.kasa.go.kr/bbs/BBSMSTR_000000000018/B000000003234Li6nD2.do),
+# combined with KRX closure rules (public holidays, Labor Day, and Dec 31).
+# Recheck KRX notices if the exchange publishes exceptional closures.
 KRX_HOLIDAYS = {
     date(2026, 12, 25), date(2026, 12, 31),
     date(2027, 1, 1),
